@@ -142,4 +142,4 @@ Open YouTube in Chrome and use the extension sidebar. Sign in through the Supaba
 
 ## Related project
 
-The Non-AI project is available at [youtube_note](https://github.com/Sainath8910/youtube_note), with a live deployment at [https://youtube-note-veif.onrender.com/](https://youtube-note-veif.onrender.com/).
+The Non-AI version this project is available at [youtube_note](https://github.com/Sainath8910/youtube_note), with a live deployment at [https://youtube-note-veif.onrender.com/](https://youtube-note-veif.onrender.com/).
