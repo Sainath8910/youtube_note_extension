@@ -1,0 +1,5 @@
+python manage.py runserver
+python manage.py run_previous_context_worker
+
+npm run dev
+npm run build

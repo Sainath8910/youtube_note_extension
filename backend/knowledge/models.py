@@ -96,6 +96,32 @@ class KnowledgeChunk(models.Model):
     def __str__(self):
         return f"{self.get_content_type_display()} chunk for {self.user}"
 
+
+class WebPageAnalysis(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="web_page_analyses",
+    )
+    source_url = models.URLField(max_length=2048)
+    source_url_hash = models.CharField(max_length=64)
+    source_title = models.CharField(max_length=500, blank=True)
+    analysis = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "source_url_hash"],
+                name="unique_user_page_analysis",
+            )
+        ]
+
+    def __str__(self):
+        return f"Page analysis for {self.source_url}"
+
+
 class PreviousContextJobStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"
     PROCESSING = "PROCESSING", "Processing"

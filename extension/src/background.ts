@@ -5,11 +5,18 @@ import {
 import { djangoApiUrl, fetchDjangoApi } from "./djangoApiRequest";
 import { isTrustedProfileRequestSender } from "./profileApi";
 import { openDashboardTab } from "./openDashboardTab";
+import { normalizePageSourceUrl } from "./pageSource";
 
 const backgroundAuth = getBackgroundAuth();
 const fetchDjangoApiWithAuth = fetchDjangoApi(() =>
   backgroundAuth.getAccessToken(),
 );
+function clearActivePageSource(): void {
+  void chrome.storage.session.remove("activePageSource").catch((error: unknown) => {
+    console.error("[YouTube Knowledge] Could not clear page capture state:", error);
+  });
+}
+
 void backgroundAuth.initialize().then((result) => {
   if (!result.success) {
     console.warn(
@@ -19,15 +26,51 @@ void backgroundAuth.initialize().then((result) => {
   }
 });
 
-chrome.action.onClicked.addListener(() => {
-  openDashboardTab(chrome);
+function togglePageSidebar(tabId: number): void {
+  chrome.tabs.sendMessage(tabId, { type: "TOGGLE_PAGE_SIDEBAR" }, () => {
+    if (!chrome.runtime.lastError) return;
+    void chrome.scripting
+      .executeScript({
+        target: { tabId },
+        files: ["content.js"],
+      })
+      .catch((error: unknown) => {
+        console.error(
+          "[YouTube Knowledge] Could not open the page sidebar:",
+          error,
+        );
+      });
+  });
+}
+
+chrome.action.onClicked.addListener((tab) => {
+  if (!tab.url || !tab.id) {
+    clearActivePageSource();
+    openDashboardTab(chrome);
+    return;
+  }
+  if (!normalizePageSourceUrl(tab.url)) {
+    clearActivePageSource();
+    openDashboardTab(chrome);
+    return;
+  }
+
+  clearActivePageSource();
+  togglePageSidebar(tab.id);
 });
 
-interface ScreenshotCaptureRequest {
-  videoId: string;
-  timestampSeconds: number;
+interface ScreenshotGeometry {
   bounds: { x: number; y: number; width: number; height: number };
   viewport: { width: number; height: number };
+}
+
+interface ScreenshotCaptureRequest extends ScreenshotGeometry {
+  videoId: string;
+  timestampSeconds: number;
+}
+
+interface PageSectionScreenshotRequest extends ScreenshotGeometry {
+  sourceUrl: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -55,6 +98,36 @@ function isScreenshotCaptureRequest(
     value.videoId.length > 0 &&
     typeof value.timestampSeconds === "number" &&
     Number.isFinite(value.timestampSeconds) &&
+    typeof bounds.x === "number" &&
+    Number.isFinite(bounds.x) &&
+    typeof bounds.y === "number" &&
+    Number.isFinite(bounds.y) &&
+    typeof bounds.width === "number" &&
+    Number.isFinite(bounds.width) &&
+    bounds.width > 0 &&
+    typeof bounds.height === "number" &&
+    Number.isFinite(bounds.height) &&
+    bounds.height > 0 &&
+    typeof viewport.width === "number" &&
+    Number.isFinite(viewport.width) &&
+    viewport.width > 0 &&
+    typeof viewport.height === "number" &&
+    Number.isFinite(viewport.height) &&
+    viewport.height > 0
+  );
+}
+
+function isPageSectionScreenshotRequest(
+  value: unknown,
+): value is PageSectionScreenshotRequest {
+  if (!isRecord(value) || !isRecord(value.bounds) || !isRecord(value.viewport)) {
+    return false;
+  }
+  const bounds = value.bounds;
+  const viewport = value.viewport;
+  return (
+    typeof value.sourceUrl === "string" &&
+    normalizePageSourceUrl(value.sourceUrl) === value.sourceUrl &&
     typeof bounds.x === "number" &&
     Number.isFinite(bounds.x) &&
     typeof bounds.y === "number" &&
@@ -109,7 +182,7 @@ function captureVisibleTab(windowId: number): Promise<string> {
         if (error) {
           reject(
             new Error(
-              "Chrome denied tab capture. Click the extension toolbar icon on this YouTube tab, return to the video, and retry.",
+              "Chrome denied tab capture. Reopen the extension sidebar on this page and retry.",
             ),
           );
           return;
@@ -126,7 +199,7 @@ function captureVisibleTab(windowId: number): Promise<string> {
 
 async function cropPlayerScreenshot(
   capturedImage: string,
-  request: ScreenshotCaptureRequest,
+  request: ScreenshotGeometry,
 ): Promise<string> {
   const imageBlob = await (await fetch(capturedImage)).blob();
   const bitmap = await createImageBitmap(imageBlob);
@@ -146,7 +219,7 @@ async function cropPlayerScreenshot(
     const cropWidth = right - left;
     const cropHeight = bottom - top;
     if (cropWidth < 1 || cropHeight < 1) {
-      throw new Error("The player is outside the visible tab area.");
+      throw new Error("The selected area is outside the visible tab area.");
     }
 
     const outputScale = Math.min(1, 1600 / cropWidth);
@@ -224,6 +297,42 @@ async function capturePlayerForSender(
     getWatchVideoId(afterCapture.url) !== request.videoId
   ) {
     throw new Error("The active video changed during capture. No screenshot was inserted.");
+  }
+  return cropPlayerScreenshot(capturedImage, request);
+}
+
+async function capturePageSectionForSender(
+  sender: chrome.runtime.MessageSender,
+  request: PageSectionScreenshotRequest,
+): Promise<string> {
+  const tabId = sender.tab?.id;
+  const windowId = sender.tab?.windowId;
+  if (
+    sender.frameId !== 0 ||
+    tabId === undefined ||
+    windowId === undefined ||
+    normalizePageSourceUrl(sender.url ?? "") !== request.sourceUrl
+  ) {
+    throw new Error("Section capture is available only on the current web page.");
+  }
+
+  const beforeCapture = await chrome.tabs.get(tabId);
+  if (
+    !beforeCapture.active ||
+    beforeCapture.windowId !== windowId ||
+    normalizePageSourceUrl(beforeCapture.url ?? "") !== request.sourceUrl
+  ) {
+    throw new Error("Return to the selected page before capturing a section.");
+  }
+
+  const capturedImage = await captureVisibleTab(windowId);
+  const afterCapture = await chrome.tabs.get(tabId);
+  if (
+    !afterCapture.active ||
+    afterCapture.windowId !== windowId ||
+    normalizePageSourceUrl(afterCapture.url ?? "") !== request.sourceUrl
+  ) {
+    throw new Error("The page changed during capture. No screenshot was inserted.");
   }
   return cropPlayerScreenshot(capturedImage, request);
 }
@@ -498,14 +607,227 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (isRecord(message) && message.type === "CAPTURE_PAGE_CONTENT") {
+    const senderUrl = parseSenderUrl(sender.url);
+    const dashboardUrl = new URL(chrome.runtime.getURL("index.html"));
+    if (
+      sender.id !== chrome.runtime.id ||
+      senderUrl?.origin !== dashboardUrl.origin ||
+      senderUrl.pathname !== dashboardUrl.pathname
+    ) {
+      sendResponse({ success: false, error: "Request is not allowed." });
+      return;
+    }
+
+    void (async () => {
+      try {
+        const stored = await chrome.storage.session.get("activePageSource");
+        const reference = stored.activePageSource;
+        if (
+          !isRecord(reference) ||
+          typeof reference.tabId !== "number" ||
+          !Number.isSafeInteger(reference.tabId) ||
+          typeof reference.captureUrl !== "string" ||
+          typeof reference.sourceUrl !== "string" ||
+          message.sourceUrl !== reference.sourceUrl
+        ) {
+          throw new Error("The original source tab is unavailable. Reopen the page using the extension button.");
+        }
+        const tab = await chrome.tabs.get(reference.tabId);
+        if (tab.url !== reference.captureUrl) {
+          throw new Error("The source page changed. Reopen it using the extension button before analyzing.");
+        }
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: reference.tabId },
+          func: () => ({
+            title: document.title,
+            url: window.location.href,
+            content: (document.body?.innerText ?? "").slice(0, 30000),
+          }),
+        });
+        const captured = results[0]?.result;
+        if (
+          !isRecord(captured) ||
+          typeof captured.title !== "string" ||
+          typeof captured.url !== "string" ||
+          captured.url !== reference.captureUrl ||
+          typeof captured.content !== "string" ||
+          !captured.content.trim()
+        ) {
+          throw new Error("No readable page text was available to analyze.");
+        }
+        sendResponse({
+          success: true,
+          data: {
+            source_url: reference.sourceUrl,
+            source_title: captured.title.slice(0, 500),
+            content: captured.content,
+          },
+        });
+      } catch (error) {
+        sendResponse({
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not capture readable page content.",
+        });
+      }
+    })();
+    return true;
+  }
+
+  if (isRecord(message) && message.type === "GET_WEB_PAGE_ANALYSIS") {
+    const senderUrl = parseSenderUrl(sender.url);
+    const dashboardUrl = new URL(chrome.runtime.getURL("index.html"));
+    const sourceUrl =
+      typeof message.sourceUrl === "string"
+        ? normalizePageSourceUrl(message.sourceUrl)
+        : null;
+    const fromDashboard =
+      senderUrl?.origin === dashboardUrl.origin &&
+      senderUrl.pathname === dashboardUrl.pathname;
+    if (
+      sender.id !== chrome.runtime.id ||
+      !fromDashboard ||
+      sourceUrl === null ||
+      message.sourceUrl !== sourceUrl
+    ) {
+      sendResponse({
+        success: false,
+        status: 400,
+        data: { detail: "A valid page analysis lookup is required." },
+      });
+      return;
+    }
+
+    const endpoint = new URL(djangoApiUrl("/api/knowledge/analyze-page/"));
+    endpoint.searchParams.set("source_url", sourceUrl);
+    fetchDjangoApiWithAuth(endpoint, { method: "GET" })
+      .then(async (response) => {
+        const responseText = await response.text();
+        let responseData: unknown = null;
+        if (responseText) {
+          try {
+            responseData = JSON.parse(responseText);
+          } catch {
+            sendResponse({
+              success: false,
+              status: response.ok ? 502 : response.status,
+              data: {
+                detail: "The page analysis service returned invalid JSON.",
+              },
+            });
+            return;
+          }
+        }
+        sendResponse({
+          success: response.ok,
+          status: response.status,
+          data: responseData,
+        });
+      })
+      .catch((error: unknown) => {
+        console.error(
+          "[YouTube Knowledge] Saved page analysis lookup failed:",
+          error,
+        );
+        sendResponse({
+          success: false,
+          status: 0,
+          data: { detail: "Could not reach the page analysis service." },
+        });
+      });
+    return true;
+  }
+
+  if (isRecord(message) && message.type === "ANALYZE_WEB_PAGE") {
+    const senderUrl = parseSenderUrl(sender.url);
+    const dashboardUrl = new URL(chrome.runtime.getURL("index.html"));
+    const data = message.data;
+    const sourceUrl =
+      isRecord(data) && typeof data.source_url === "string"
+        ? normalizePageSourceUrl(data.source_url)
+        : null;
+    const fromDashboard =
+      senderUrl?.origin === dashboardUrl.origin &&
+      senderUrl.pathname === dashboardUrl.pathname;
+    const fromSourcePage =
+      Boolean(sender.tab) &&
+      sender.frameId === 0 &&
+      sourceUrl !== null &&
+      senderUrl !== null &&
+      normalizePageSourceUrl(senderUrl.toString()) === sourceUrl;
+    if (
+      sender.id !== chrome.runtime.id ||
+      (!fromDashboard && !fromSourcePage) ||
+      !isRecord(data) ||
+      sourceUrl === null ||
+      data.source_url !== sourceUrl ||
+      typeof data.source_url !== "string" ||
+      typeof data.source_title !== "string" ||
+      data.source_title.length > 500 ||
+      typeof data.content !== "string" ||
+      data.content.length > 30000 ||
+      !data.content.trim()
+    ) {
+      sendResponse({
+        success: false,
+        status: 400,
+        data: { detail: "A valid page analysis request is required." },
+      });
+      return;
+    }
+
+    fetchDjangoApiWithAuth(djangoApiUrl("/api/knowledge/analyze-page/"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    })
+      .then(async (response) => {
+        const responseText = await response.text();
+        let responseData: unknown = null;
+        if (responseText) {
+          try {
+            responseData = JSON.parse(responseText);
+          } catch {
+            sendResponse({
+              success: false,
+              status: response.ok ? 502 : response.status,
+              data: { detail: "The page analysis service returned invalid JSON." },
+            });
+            return;
+          }
+        }
+        sendResponse({
+          success: response.ok,
+          status: response.status,
+          data: responseData,
+        });
+      })
+      .catch((error: unknown) => {
+        console.error("[YouTube Knowledge] Page analysis request failed:", error);
+        sendResponse({
+          success: false,
+          status: 0,
+          data: { detail: "Could not reach the page analysis service." },
+        });
+      });
+    return true;
+  }
+
   if (isRecord(message) && message.type === "OPEN_DASHBOARD") {
     const senderUrl = parseSenderUrl(sender.url);
+    const isYouTubeWatch =
+      senderUrl !== null &&
+      ["youtube.com", "www.youtube.com"].includes(senderUrl.hostname) &&
+      senderUrl.pathname === "/watch";
+    const isWebPage = senderUrl !== null &&
+      normalizePageSourceUrl(senderUrl.toString()) !== null;
     if (
       sender.id !== chrome.runtime.id ||
       !sender.tab ||
-      !senderUrl ||
-      !["youtube.com", "www.youtube.com"].includes(senderUrl.hostname) ||
-      senderUrl.pathname !== "/watch"
+      (!isYouTubeWatch && !isWebPage)
     ) {
       sendResponse({ success: false });
       return;
@@ -697,6 +1019,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             error instanceof Error
               ? error.message
               : "Could not capture the video frame.",
+        });
+      });
+    return true;
+  }
+
+  if (message.type === "CAPTURE_PAGE_SECTION") {
+    if (!isPageSectionScreenshotRequest(message)) {
+      sendResponse({
+        success: false,
+        error: "Section capture details are invalid.",
+      });
+      return;
+    }
+    void capturePageSectionForSender(sender, message)
+      .then((image) => sendResponse({ success: true, image }))
+      .catch((error: unknown) => {
+        console.error(
+          "[YouTube Knowledge] Page section screenshot failed:",
+          error,
+        );
+        sendResponse({
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not capture the selected section.",
         });
       });
     return true;
@@ -1689,6 +2037,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         title: note.title.trim(),
         content: typeof note.content === "string" ? note.content : "",
         document: note.document,
+        source_url: typeof note.source_url === "string" ? note.source_url : "",
+        source_title: typeof note.source_title === "string" ? note.source_title : "",
         note_type: "STANDALONE",
         video: null,
         folder: note.folder ?? null,

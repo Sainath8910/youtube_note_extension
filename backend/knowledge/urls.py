@@ -8,11 +8,17 @@ from knowledge.views import (
     PreviousContextJobCreateView,
     PreviousContextJobStatusView,
     PreviousContextView,
+    WebPageAnalysisView,
 )
 
 
 urlpatterns = [
     path("ask/", KnowledgeAskView.as_view(), name="knowledge-ask"),
+    path(
+        "analyze-page/",
+        WebPageAnalysisView.as_view(),
+        name="knowledge-analyze-page",
+    ),
     path(
         "conversations/",
         ConversationListCreateView.as_view(),

@@ -1,5 +1,6 @@
 import json
 import re
+from urllib.parse import urlsplit
 
 from rest_framework import serializers
 
@@ -38,6 +39,36 @@ class ConversationSourcesField(serializers.Field):
                 normalized_source.pop("youtube_id")
             sources.append(normalized_source)
         return sources
+
+
+class WebPageAnalysisSerializer(serializers.Serializer):
+    source_url = serializers.URLField(max_length=2048)
+    source_title = serializers.CharField(max_length=500, allow_blank=True)
+    content = serializers.CharField(max_length=30000, trim_whitespace=True)
+
+    def validate_source_url(self, value):
+        return validate_public_page_url(value)
+
+
+class WebPageAnalysisLookupSerializer(serializers.Serializer):
+    source_url = serializers.URLField(max_length=2048)
+
+    def validate_source_url(self, value):
+        return validate_public_page_url(value)
+
+
+def validate_public_page_url(value):
+    parts = urlsplit(value)
+    if (
+        parts.scheme not in {"http", "https"}
+        or not parts.hostname
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise serializers.ValidationError(
+            "Source URL must be a public HTTP or HTTPS page URL."
+        )
+    return value
 
 
 class ConversationContextSerializer(serializers.Serializer):
