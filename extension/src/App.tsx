@@ -66,7 +66,7 @@ function App() {
           <h1>Open the extension dashboard to sign in</h1>
           <p>
             This OAuth callback opened the Vite development page. Close this
-            tab and open the dashboard from the YouTube Knowledge extension
+            tab and open the dashboard from the InsightVault extension
             toolbar icon, then try Google sign-in again.
           </p>
         </section>
@@ -210,7 +210,7 @@ function AuthForm({
             ? "Save what you learn and pick up where you left off."
             : mode === "forgot_password"
               ? "Enter the email address on your account and we'll send a reset link."
-              : "Sign in to continue to your YouTube Knowledge workspace."}
+              : "Sign in to continue to your InsightVault workspace."}
         </p>
 
         {mode !== "forgot_password" && (
@@ -347,7 +347,7 @@ function AuthForm({
             ? "Remembered your password?"
             : isSignup
               ? "Already have an account?"
-              : "New to YouTube Knowledge?"}{" "}
+              : "New to InsightVault?"}{" "}
           <button
             type="button"
             disabled={pending}
@@ -461,7 +461,7 @@ function PasswordResetForm({
         <p className="auth-subtitle">
           {verification === "verifying"
             ? "Verifying your secure password reset link…"
-            : "Set a new password for your YouTube Knowledge account."}
+            : "Set a new password for your InsightVault account."}
         </p>
         {verification === "verifying" && (
           <div className="auth-loading" aria-live="polite">

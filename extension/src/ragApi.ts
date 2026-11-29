@@ -1,3 +1,5 @@
+import { sendDashboardApiMessage } from "./dashboardTransport";
+
 export interface RAGSource {
   chunk_id: number;
   content: string;
@@ -251,36 +253,20 @@ function sendPreviousContextMessage(
   signal?: AbortSignal,
 ): Promise<PreviousContextResponse> {
   throwIfAborted(signal);
-  return new Promise((resolve, reject) => {
-    const cancel = () => reject(abortError());
-    signal?.addEventListener("abort", cancel, { once: true });
-
-    chrome.runtime.sendMessage(message, (response) => {
-      signal?.removeEventListener("abort", cancel);
-      if (signal?.aborted) {
-        reject(abortError());
-        return;
-      }
-      if (chrome.runtime.lastError) {
-        reject(new Error("Previous Context could not be reached."));
-        return;
-      }
-      if (
-        !response ||
-        typeof response.success !== "boolean" ||
-        typeof response.status !== "number"
-      ) {
-        reject(new Error("Previous Context returned an invalid response."));
-        return;
-      }
-
-      resolve({
-        success: response.success,
-        status: response.status,
-        data: response.data,
-        authRequired: response.authRequired === true,
-      });
-    });
+  return sendDashboardApiMessage(message).then((response) => {
+    if (
+      !isObject(response) ||
+      typeof response.success !== "boolean" ||
+      typeof response.status !== "number"
+    ) {
+      throw new Error("Previous Context returned an invalid response.");
+    }
+    return {
+      success: response.success,
+      status: response.status,
+      data: response.data,
+      authRequired: response.authRequired === true,
+    };
   });
 }
 
@@ -413,35 +399,23 @@ export function sendAskRAG(
   scope: AskRAGScope,
   videoId: string,
 ): Promise<AskRAGResponse> {
-  return new Promise((resolve, reject) => {
-    chrome.runtime.sendMessage(
-      {
-        type: "ASK_RAG",
-        question,
-        scope,
-        videoId,
-      },
-      (response) => {
-        if (chrome.runtime.lastError) {
-          reject(new Error("The AI service could not be reached."));
-          return;
-        }
-
-        if (
-          !response ||
-          typeof response.success !== "boolean" ||
-          typeof response.status !== "number"
-        ) {
-          reject(new Error("The AI service returned an invalid response."));
-          return;
-        }
-
-        resolve({
-          success: response.success,
-          status: response.status,
-          data: response.data,
-        });
-      },
-    );
+  return sendDashboardApiMessage({
+    type: "ASK_RAG",
+    question,
+    scope,
+    videoId,
+  }).then((response) => {
+    if (
+      !isObject(response) ||
+      typeof response.success !== "boolean" ||
+      typeof response.status !== "number"
+    ) {
+      throw new Error("The AI service returned an invalid response.");
+    }
+    return {
+      success: response.success,
+      status: response.status,
+      data: response.data,
+    };
   });
 }

@@ -1,4 +1,5 @@
 import type { AskRAGScope } from "./ragApi";
+import { sendDashboardApiMessage } from "./dashboardTransport";
 
 export type ConversationScope = AskRAGScope;
 export type ConversationRole = "USER" | "ASSISTANT";
@@ -156,46 +157,21 @@ function responseErrorMessage(data: unknown, status: number): string {
 function sendConversationMessage(
   message: Record<string, unknown>,
 ): Promise<{ status: number; data: unknown }> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-      reject(
-        new Error(
-          "Open this workspace from the YouTube Knowledge browser extension.",
-        ),
-      );
-      return;
+  return sendDashboardApiMessage(message).then((response) => {
+    if (
+      !isObject(response) ||
+      typeof response.success !== "boolean" ||
+      typeof response.status !== "number"
+    ) {
+      throw new Error("The Conversations service returned an invalid response.");
     }
-
-    chrome.runtime.sendMessage(message, (response: unknown) => {
-      const runtimeError = chrome.runtime.lastError;
-      if (runtimeError) {
-        reject(
-          new ConversationApiError(
-            runtimeError.message || "Could not reach the Conversations service.",
-            0,
-          ),
-        );
-        return;
-      }
-      if (
-        !isObject(response) ||
-        typeof response.success !== "boolean" ||
-        typeof response.status !== "number"
-      ) {
-        reject(new Error("The Conversations service returned an invalid response."));
-        return;
-      }
-      if (!response.success) {
-        reject(
-          new ConversationApiError(
-            responseErrorMessage(response.data, response.status),
-            response.status,
-          ),
-        );
-        return;
-      }
-      resolve({ status: response.status, data: response.data });
-    });
+    if (!response.success) {
+      throw new ConversationApiError(
+        responseErrorMessage(response.data, response.status),
+        response.status,
+      );
+    }
+    return { status: response.status, data: response.data };
   });
 }
 

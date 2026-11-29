@@ -24,6 +24,7 @@ import {
   House,
   Menu,
   Play,
+  Pin,
   Plus,
   RefreshCw,
   ArrowLeftRight,
@@ -64,6 +65,7 @@ import {
   matchesDashboardNoteSearch,
   removeDashboardNote,
   updateDashboardNoteFolder,
+  updateDashboardNotePin,
   updateDashboardNote,
   upsertDashboardNote,
   type DashboardData,
@@ -171,7 +173,7 @@ const navigation = [
   { route: "notes", label: "Notes", icon: FileText },
   { route: "videos", label: "Videos", icon: Clapperboard },
   { route: "folders", label: "Folders", icon: Folder },
-  { route: "sources", label: "Sources", icon: Globe },
+  { route: "sources", label: "Web Resources", icon: Globe },
   { route: "playlists", label: "Playlists", icon: ListVideo },
   { route: "trash", label: "Trash", icon: Trash2 },
   { route: "knowledge", label: "AI / Knowledge", icon: Brain },
@@ -198,7 +200,7 @@ const routeContent: Record<
     message: "",
   },
   sources: {
-    title: "Sources",
+    title: "Web Resources",
     description: "Browse web pages linked to your notes.",
     message: "",
   },
@@ -945,13 +947,13 @@ function Sidebar({ activeRoute, mobileOpen, onNavigate }: SidebarProps) {
         className="brand"
         href="#/dashboard"
         onClick={onNavigate}
-        aria-label="YouTube Knowledge dashboard"
+        aria-label="InsightVault dashboard"
       >
         <span className="brand-mark">
-          <BookOpen size={21} aria-hidden="true" />
+          <Brain size={21} aria-hidden="true" />
         </span>
         <span className="brand-copy">
-          <strong>YouTube Knowledge</strong>
+          <strong>InsightVault</strong>
           <span>LEARNING WORKSPACE</span>
         </span>
       </a>
@@ -3492,7 +3494,7 @@ function NoteWorkspace({
                     {note.note_type === "VIDEO"
                       ? "Video note"
                       : note.source_url?.trim()
-                        ? "URL note"
+                        ? "Web Resource"
                         : "Standalone note"}
                   </span>
                   {hasVideo && <span>Associated video</span>}
@@ -3509,6 +3511,7 @@ function NoteWorkspace({
                 </div>
               )}
             </div>
+            <div className="note-workspace-header-actions">
             {mode === "write" && (
               <button
                 className="workspace-save-button"
@@ -3599,39 +3602,39 @@ function NoteWorkspace({
                 </button>
               </div>
             )}
-          </div>
-
-          <div className="note-folder-organize-row">
-            <div>
-              <span className="note-folder-organize-label">
-                {isNew ? "Save to" : "Folder"}
-              </span>
-              <FolderPath
-                path={
-                  isNew
-                    ? newNoteFolder?.breadcrumbs ??
-                      (newNoteFolder
-                        ? [{ id: newNoteFolder.id, name: newNoteFolder.name }]
-                        : [])
-                    : note?.folder_path ?? []
-                }
-                className="note-folder-organize-path"
-                emptyLabel={
-                  isNew || note?.folder == null
-                    ? "No Folder"
-                    : "Folder path unavailable"
-                }
-              />
+            <div className="note-folder-organize-row">
+              <div>
+                <span className="note-folder-organize-label">
+                  {isNew ? "Save to" : "Folder"}
+                </span>
+                <FolderPath
+                  path={
+                    isNew
+                      ? newNoteFolder?.breadcrumbs ??
+                        (newNoteFolder
+                          ? [{ id: newNoteFolder.id, name: newNoteFolder.name }]
+                          : [])
+                      : note?.folder_path ?? []
+                  }
+                  className="note-folder-organize-path"
+                  emptyLabel={
+                    isNew || note?.folder == null
+                      ? "No Folder"
+                      : "Folder path unavailable"
+                  }
+                />
+              </div>
+              <button
+                className="workspace-secondary-button"
+                type="button"
+                onClick={() => setIsOrganizerOpen(true)}
+                disabled={isSaving}
+              >
+                <Folder size={15} aria-hidden="true" />
+                {isNew ? "Choose Folder" : "Organize"}
+              </button>
             </div>
-            <button
-              className="workspace-secondary-button"
-              type="button"
-              onClick={() => setIsOrganizerOpen(true)}
-              disabled={isSaving}
-            >
-              <Folder size={15} aria-hidden="true" />
-              {isNew ? "Choose Folder" : "Organize"}
-            </button>
+            </div>
           </div>
 
           {isOrganizerOpen && (
@@ -3964,7 +3967,7 @@ function NotesListState({
         </span>
         <h3>No notes saved yet</h3>
         <p>
-          Open a YouTube video and use the YouTube Knowledge sidebar to capture
+          Open a YouTube video and use the InsightVault sidebar to capture
           your first note.
         </p>
         <a
@@ -3992,10 +3995,14 @@ function NoteRows({
   notes,
   onSelectNote,
   compact = false,
+  showPinActions = false,
+  onTogglePin,
 }: {
   notes: Array<VideoNote & { folder_path?: DashboardFolderPathItem[] }>;
   onSelectNote?: (noteId: number) => void;
   compact?: boolean;
+  showPinActions?: boolean;
+  onTogglePin?: (note: VideoNote) => void;
 }) {
   return (
     <div className={`notes-list${compact ? " is-compact" : ""}`}>
@@ -4037,7 +4044,7 @@ function NoteRows({
         );
 
         return (
-          <article className="note-row" key={note.id}>
+          <article className={`note-row${showPinActions ? " has-pin-action" : ""}${note.is_pinned ? " is-pinned" : ""}`} key={note.id}>
             {onSelectNote ? (
               <button
                 className="note-row-select-button"
@@ -4051,6 +4058,18 @@ function NoteRows({
               <div className="note-row-select-button is-static">
                 {rowContent}
               </div>
+            )}
+            {showPinActions && onTogglePin && (
+              <button
+                className={`note-pin-button${note.is_pinned ? " is-pinned" : ""}`}
+                type="button"
+                aria-label={note.is_pinned ? "Unpin note" : "Pin note"}
+                aria-pressed={note.is_pinned === true}
+                title={note.is_pinned ? "Unpin note" : "Pin note"}
+                onClick={() => onTogglePin(note)}
+              >
+                <Pin size={15} fill={note.is_pinned ? "currentColor" : "none"} aria-hidden="true" />
+              </button>
             )}
             <FolderPath
               path={note.folder_path ?? []}
@@ -4377,7 +4396,7 @@ function DashboardKnowledgeWorkspace({
           })
           .catch((refreshError: unknown) => {
             console.error(
-              "[YouTube Knowledge] Could not refresh the conversation after an ask failure:",
+              "[InsightVault] Could not refresh the conversation after an ask failure:",
               refreshError,
             );
           });
@@ -5341,6 +5360,28 @@ function FolderDetailPage({
     setNotesRetryCount((count) => count + 1);
   };
 
+  const togglePin = async (note: VideoNote) => {
+    if (notesState.status !== "ready") return;
+    const nextPinned = note.is_pinned !== true;
+    const previousNotes = notesState.notes;
+    const optimisticNotes = previousNotes
+      .map((item) =>
+        item.id === note.id ? { ...item, is_pinned: nextPinned } : item,
+      )
+      .sort((left, right) =>
+        Number(right.is_pinned === true) - Number(left.is_pinned === true),
+      );
+    setNotesState({ status: "ready", notes: optimisticNotes });
+    try {
+      await updateDashboardNotePin(note.id, nextPinned);
+    } catch (error) {
+      setNotesState({ status: "ready", notes: previousNotes });
+      setRenameError(
+        error instanceof Error ? error.message : "Could not update the pinned note.",
+      );
+    }
+  };
+
   const retryChildren = () => {
     setChildrenState({ status: "loading" });
     setChildrenRetryCount((count) => count + 1);
@@ -5737,6 +5778,8 @@ function FolderDetailPage({
               <NoteRows
                 notes={notesState.notes}
                 onSelectNote={onOpenNote}
+                showPinActions
+                onTogglePin={(note) => void togglePin(note)}
               />
             )}
           </section>

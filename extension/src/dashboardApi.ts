@@ -5,6 +5,7 @@ import {
   type NoteDocument,
   type VideoNote,
 } from "./noteDocument";
+import { sendDashboardApiMessage as sendTransportMessage } from "./dashboardTransport";
 
 const RECENT_NOTES_LIMIT = 5;
 const RECENT_CREATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -196,6 +197,7 @@ export function normalizeNote(value: unknown, index: number): DashboardNote {
     note_type: value.note_type,
     video: value.video,
     folder: value.folder,
+    is_pinned: value.is_pinned === true,
     timestamp_seconds:
       typeof value.timestamp_seconds === "number"
         ? value.timestamp_seconds
@@ -216,58 +218,25 @@ function normalizeSavedNote(value: unknown): DashboardNote {
 function sendNoteCommand(
   message: Record<string, unknown>,
 ): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-      reject(
-        new Error(
-          "Open this workspace from the YouTube Knowledge browser extension to save notes.",
-        ),
-      );
-      return;
+  return sendTransportMessage(message).then((response) => {
+    if (!isObject(response) || typeof response.success !== "boolean") {
+      throw new Error("The notes service returned an invalid response.");
     }
-
-    chrome.runtime.sendMessage(message, (response: unknown) => {
-      const runtimeError = chrome.runtime.lastError;
-      if (runtimeError) {
-        reject(new Error(runtimeError.message || "Extension request failed."));
-        return;
-      }
-      if (!isObject(response) || typeof response.success !== "boolean") {
-        reject(new Error("The notes service returned an invalid response."));
-        return;
-      }
-      if (!response.success) {
-        reject(
-          new Error(
-            typeof response.error === "string"
-              ? response.error
-              : "Could not save the note.",
-          ),
-        );
-        return;
-      }
-      resolve(response.data);
-    });
+    if (!response.success) {
+      throw new Error(
+        typeof response.error === "string"
+          ? response.error
+          : "Could not save the note.",
+      );
+    }
+    return response.data;
   });
 }
 
 export function sendDashboardApiMessage(
   message: Record<string, unknown>,
 ): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-      reject(new Error("Open this workspace from the YouTube Knowledge browser extension."));
-      return;
-    }
-    chrome.runtime.sendMessage(message, (response: unknown) => {
-      const runtimeError = chrome.runtime.lastError;
-      if (runtimeError) {
-        reject(new Error(runtimeError.message || "Extension request failed."));
-        return;
-      }
-      resolve(response);
-    });
-  });
+  return sendTransportMessage(message);
 }
 
 export async function updateDashboardNote(
@@ -290,6 +259,18 @@ export async function updateDashboardNoteFolder(
     type: "UPDATE_NOTE",
     noteId,
     data: { folder },
+  });
+  return normalizeSavedNote(savedNote);
+}
+
+export async function updateDashboardNotePin(
+  noteId: number,
+  isPinned: boolean,
+): Promise<DashboardNote> {
+  const savedNote = await sendNoteCommand({
+    type: "UPDATE_NOTE",
+    noteId,
+    data: { is_pinned: isPinned },
   });
   return normalizeSavedNote(savedNote);
 }
@@ -430,52 +411,18 @@ function parseNotesResponse(data: unknown): DashboardNote[] {
 }
 
 function requestNotes(): Promise<DashboardNote[]> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-      reject(
-        new Error(
-          "Open this workspace from the YouTube Knowledge browser extension to load saved notes.",
-        ),
-      );
-      return;
+  return sendTransportMessage({ type: "GET_NOTES" }).then((response) => {
+    if (!isObject(response) || typeof response.success !== "boolean") {
+      throw new Error("The notes service returned an invalid response.");
     }
-
-    chrome.runtime.sendMessage(
-      { type: "GET_NOTES" },
-      (response: unknown) => {
-        const runtimeError = chrome.runtime.lastError;
-        if (runtimeError) {
-          reject(new Error(runtimeError.message || "Extension request failed."));
-          return;
-        }
-
-        if (!isObject(response) || typeof response.success !== "boolean") {
-          reject(new Error("The notes service returned an invalid response."));
-          return;
-        }
-
-        if (response.success === false) {
-          reject(
-            new Error(
-              typeof response.error === "string"
-                ? response.error
-                : "Could not load saved notes.",
-            ),
-          );
-          return;
-        }
-
-        try {
-          resolve(parseNotesResponse(response.data));
-        } catch (error) {
-          reject(
-            error instanceof Error
-              ? error
-              : new Error("The notes service returned invalid note data."),
-          );
-        }
-      },
-    );
+    if (!response.success) {
+      throw new Error(
+        typeof response.error === "string"
+          ? response.error
+          : "Could not load saved notes.",
+      );
+    }
+    return parseNotesResponse(response.data);
   });
 }
 

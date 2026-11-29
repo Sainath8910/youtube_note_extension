@@ -1,6 +1,6 @@
 > **Try the live Non-AI application:** [https://youtube-note-veif.onrender.com/](https://youtube-note-veif.onrender.com/)
 
-# YouTube Knowledge
+# InsightVault
 
 YouTube Knowledge is a browser-based learning workspace that connects YouTube videos, web pages, personal notes, and AI-powered learning tools. It is designed to help you capture what you learn and then use that material as a personal knowledge base.
 

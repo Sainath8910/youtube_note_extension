@@ -25,6 +25,7 @@ import {
   GripVertical,
   Lightbulb,
   ListChecks,
+  LayoutDashboard,
   Minus,
   Play,
   Plus,
@@ -188,12 +189,12 @@ function openDashboardForSignIn(): void {
     const error = chrome.runtime.lastError;
     if (error) {
       console.error(
-        "[YouTube Knowledge] Could not open sign-in page:",
+        "[InsightVault] Could not open sign-in page:",
         error.message,
       );
     } else if (!response?.success) {
       console.error(
-        "[YouTube Knowledge] The sign-in page request was rejected.",
+        "[InsightVault] The sign-in page request was rejected.",
       );
     }
   });
@@ -387,7 +388,7 @@ function savePosition(position: Position): void {
         !("success" in response) ||
         response.success !== true
       ) {
-        console.warn("[YouTube Knowledge] Could not save sidebar settings.");
+        console.warn("[InsightVault] Could not save sidebar settings.");
       }
     },
   );
@@ -844,6 +845,7 @@ function AnalysisCard({
         border: `1px solid ${colors.border}`,
       }}
     >
+
       <button
         type="button"
         aria-expanded={expanded}
@@ -2159,8 +2161,9 @@ export function BlockEditor({
                     }
                     style={{
                       ...smallToolButton,
-                      color: colors.muted,
-                      borderColor: colors.border,
+                      color: colors.accent,
+                      borderColor: colors.accent,
+                      background: `${colors.accent}14`,
                       opacity: getTableRows(block).length === 0 ? 0.5 : 1,
                     }}
                   >
@@ -2184,8 +2187,9 @@ export function BlockEditor({
                     }}
                     style={{
                       ...smallToolButton,
-                      color: colors.muted,
-                      borderColor: colors.border,
+                      color: colors.accent,
+                      borderColor: colors.accent,
+                      background: `${colors.accent}14`,
                       opacity: getTableRows(block).length >= 20 ? 0.5 : 1,
                     }}
                   >
@@ -2208,8 +2212,9 @@ export function BlockEditor({
                     }}
                     style={{
                       ...smallToolButton,
-                      color: colors.muted,
-                      borderColor: colors.border,
+                      color: colors.accent,
+                      borderColor: colors.accent,
+                      background: `${colors.accent}14`,
                       opacity:
                         (getTableRows(block)[0]?.length ?? 0) >= 12 ? 0.5 : 1,
                     }}
@@ -2342,8 +2347,9 @@ export function BlockEditor({
                   style={{
                     ...smallToolButton,
                     justifySelf: "start",
-                    color: colors.muted,
-                    borderColor: colors.border,
+                    color: colors.accent,
+                    borderColor: colors.accent,
+                    background: `${colors.accent}14`,
                   }}
                 >
                   + Add item
@@ -2394,6 +2400,7 @@ export function BlockEditor({
                   ...smallToolButton,
                   color: colors.muted,
                   borderColor: colors.border,
+                  background: "transparent",
                 }}
               >
                 + Text
@@ -2406,6 +2413,7 @@ export function BlockEditor({
                   ...smallToolButton,
                   color: colors.muted,
                   borderColor: colors.border,
+                  background: "transparent",
                 }}
               >
                 + Heading
@@ -4441,7 +4449,7 @@ export default function Sidebar({
           if (chrome.runtime.lastError || !response?.success) {
             lastSubmittedSignature = "";
             console.warn(
-              "[YouTube Knowledge] Could not import playlist videos.",
+              "[InsightVault] Could not import playlist videos.",
               chrome.runtime.lastError?.message ?? response?.error,
             );
           }
@@ -5276,7 +5284,7 @@ export default function Sidebar({
               color: colors.primaryText,
             }}
           >
-            YouTube Knowledge
+            InsightVault
           </div>
 
           <div
@@ -5300,6 +5308,20 @@ export default function Sidebar({
             gap: 5,
           }}
         >
+          <button
+            type="button"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={openDashboardForSignIn}
+            title="Open InsightVault dashboard"
+            style={{
+              ...topIconButton,
+              color: colors.muted,
+              borderColor: colors.border,
+            }}
+          >
+            <LayoutDashboard size={15} aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onPointerDown={(event) => event.stopPropagation()}

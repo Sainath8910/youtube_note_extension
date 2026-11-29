@@ -126,7 +126,7 @@ if (!contentWindow.__youtubeKnowledgeContentInitialized) {
         }
         if (chrome.runtime.lastError || !response?.success) {
           console.error(
-            "[YouTube Knowledge] Failed to fetch video context:",
+            "[InsightVault] Failed to fetch video context:",
             chrome.runtime.lastError?.message ?? response?.error,
           );
           renderSidebar(
@@ -181,7 +181,7 @@ if (!contentWindow.__youtubeKnowledgeContentInitialized) {
       }
       if (chrome.runtime.lastError || !response?.success) {
         console.error(
-          "[YouTube Knowledge] Failed to fetch page notes:",
+          "[InsightVault] Failed to fetch page notes:",
           chrome.runtime.lastError?.message ?? response?.error,
         );
         renderSidebar(

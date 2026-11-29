@@ -56,7 +56,7 @@ export function openDashboardTab(
     const queryError = api.runtime.lastError;
     if (queryError) {
       console.error(
-        "[YouTube Knowledge] Could not find an existing dashboard tab:",
+        "[InsightVault] Could not find an existing dashboard tab:",
         queryError.message,
       );
       return;
@@ -74,7 +74,7 @@ export function openDashboardTab(
         const windowError = api.runtime.lastError;
         if (windowError) {
           console.error(
-            "[YouTube Knowledge] Could not focus the dashboard window:",
+            "[InsightVault] Could not focus the dashboard window:",
             windowError.message,
           );
           return;
@@ -87,7 +87,7 @@ export function openDashboardTab(
             const tabError = api.runtime.lastError;
             if (tabError) {
               console.error(
-                "[YouTube Knowledge] Could not focus the dashboard tab:",
+                "[InsightVault] Could not focus the dashboard tab:",
                 tabError.message,
               );
             }
@@ -101,7 +101,7 @@ export function openDashboardTab(
       const error = api.runtime.lastError;
       if (error) {
         console.error(
-          "[YouTube Knowledge] Could not open the dashboard:",
+          "[InsightVault] Could not open the dashboard:",
           error.message,
         );
       }

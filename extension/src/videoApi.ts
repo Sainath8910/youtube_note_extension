@@ -1,4 +1,5 @@
 import { normalizeNote, type DashboardNote } from "./dashboardApi";
+import { sendDashboardApiMessage } from "./dashboardTransport";
 
 export type VideoAvailability =
   | "available"
@@ -147,40 +148,20 @@ export function hasUsableVideoAnalysis(
 }
 
 function sendVideoCommand(message: Record<string, unknown>): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-      reject(
-        new Error(
-          "Open this workspace from the YouTube Knowledge browser extension to browse videos.",
-        ),
-      );
-      return;
+  return sendDashboardApiMessage(message).then((response) => {
+    if (!isObject(response) || typeof response.success !== "boolean") {
+      throw new Error("The videos service returned an invalid response.");
     }
-
-    chrome.runtime.sendMessage(message, (response: unknown) => {
-      const runtimeError = chrome.runtime.lastError;
-      if (runtimeError) {
-        reject(new Error(runtimeError.message || "Extension request failed."));
-        return;
-      }
-      if (!isObject(response) || typeof response.success !== "boolean") {
-        reject(new Error("The videos service returned an invalid response."));
-        return;
-      }
-      if (!response.success) {
-        reject(
-          new VideoApiError(
-            apiMessage(response.data) ??
-              (typeof response.error === "string"
-                ? response.error
-                : "Could not complete the video request."),
-            typeof response.status === "number" ? response.status : undefined,
-          ),
-        );
-        return;
-      }
-      resolve(response.data);
-    });
+    if (!response.success) {
+      throw new VideoApiError(
+        apiMessage(response.data) ??
+          (typeof response.error === "string"
+            ? response.error
+            : "Could not complete the video request."),
+        typeof response.status === "number" ? response.status : undefined,
+      );
+    }
+    return response.data;
   });
 }
 

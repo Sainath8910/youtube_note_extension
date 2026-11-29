@@ -1,3 +1,5 @@
+import { sendDashboardApiMessage } from "./dashboardTransport";
+
 export interface DashboardProfile {
   email: string;
   username: string;
@@ -65,26 +67,10 @@ async function requestProfile(
   method: "GET" | "PATCH",
   data?: { username: string },
 ): Promise<DashboardProfile> {
-  if (typeof chrome === "undefined" || !chrome.runtime?.id) {
-    throw new Error("Open this page from the YouTube Knowledge extension.");
-  }
-
-  const response = await new Promise<unknown>((resolve, reject) => {
-    chrome.runtime.sendMessage(
-      {
-        type: "PROFILE_API_REQUEST",
-        method,
-        ...(data ? { data } : {}),
-      },
-      (result: unknown) => {
-        const runtimeError = chrome.runtime.lastError;
-        if (runtimeError) {
-          reject(new Error("Could not reach the profile service."));
-          return;
-        }
-        resolve(result);
-      },
-    );
+  const response = await sendDashboardApiMessage({
+    type: "PROFILE_API_REQUEST",
+    method,
+    ...(data ? { data } : {}),
   });
 
   if (
